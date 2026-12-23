@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Simulation,initializePhysics,simulate,sameOfficial,DT,FixedClock} from '../src/simulation';
+import {SECTIONS,FINISH,RADIUS,OBSTACLES,pointAt} from '../src/track';
+test('no physics before starting',async()=>{await initializePhysics();const s=new Simulation(42);try{const before=s.marbles.map(m=>m.body.translation());for(let i=0;i<1200;i++)s.step();assert.equal(s.ticks,0);assert.deepEqual(s.marbles.map(m=>m.body.translation()),before);}finally{s.free();}});
+test('fixed steps and distinct display framerates',()=>{for(const fps of [30,60,90,144]){let ticks=0;const c=new FixedClock();for(let frame=0;frame<fps*10;frame++)c.advance(1/fps,()=>ticks++);assert.equal(ticks,1200);}assert.equal(DT,1/120)});
+test('track is contiguous and monotonic; obstacles fit; funnel fits one',()=>{for(let i=0;i<SECTIONS.length;i++){const s=SECTIONS[i];assert.ok(s.end>s.start);if(i){assert.equal(s.start,SECTIONS[i-1].end);assert.equal(s.startY,SECTIONS[i-1].endY);assert.equal(s.widthStart,SECTIONS[i-1].widthEnd);}assert.ok(s.widthEnd>2*RADIUS);}assert.ok(pointAt(FINISH).width<4*RADIUS);for(const o of OBSTACLES){assert.ok(Math.abs(o.x)+o.width/2<pointAt(o.z).width/2);}});
+test('official all modes parity including variable watcher frames',async()=>{const seed=827193;const official=await simulate(seed);for(const fps of [30,60,144]){const s=new Simulation(seed);try{s.start();const c=new FixedClock();while(!s.complete)c.advance(1/fps,()=>s.step());assert.ok(sameOfficial(official,s.official()));}finally{s.free();}}assert.ok(!sameOfficial(official,await simulate(seed+1)));});
+test('all racers finish, 0-2 unsticks',async()=>{for(const seed of [0,1,2,3,4,5,7,9,10,42,100,1234,999999]){const r=await simulate(seed);console.log(seed,r.ticks,r.racers.map(x=>[x.id,x.time,x.unsticks]));assert.equal(r.racers.length,5);assert.ok(r.racers.every(x=>!x.dnf));assert.ok(r.racers.reduce((sum,x)=>sum+x.unsticks,0)<=2);}});
+test('official league points reward the three podium positions',async()=>{const r=await simulate(42);assert.deepEqual(r.racers.map(r=>r.points),[5,3,1,0,0]);});
